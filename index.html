@@ -71,7 +71,6 @@
             font-size: 0.95rem;
         }
 
-        /* Pricing Section */
         .pricing-section {
             display: flex;
             flex-direction: column;
@@ -152,7 +151,6 @@
             opacity: 0.9;
         }
 
-        /* Vault Access Gate */
         .login-box {
             background-color: var(--card-bg);
             border: 1px solid var(--border-color);
@@ -202,7 +200,6 @@
         <h1>Heirloom Legacy Vault</h1>
         <p class="tagline">Capture the voice, stories, and history of your loved ones before they are lost to time.</p>
 
-        <!-- Value Cards -->
         <div class="card">
             <h3>Tremor-Proof & Zero Friction</h3>
             <p>Designed specifically for older relatives. No passwords, no app store downloads, and massive high-contrast buttons for voice, video, and photos.</p>
@@ -213,12 +210,10 @@
             <p>Memories route directly into your own family cloud storage. You own the files forever with zero ongoing server risks.</p>
         </div>
 
-        <!-- Pricing Options -->
         <h2 style="font-size: 1.5rem; margin-top: 30px; margin-bottom: 15px;">Choose Your Family Vault Plan</h2>
 
         <div class="pricing-section">
 
-            <!-- Starter Memory Pass -->
             <div class="price-card">
                 <div class="price-title">Starter Memory Pass</div>
                 <div class="price-amount">£4.99 <span style="font-size:1rem; color:#aaa">one-off</span></div>
@@ -226,7 +221,6 @@
                 <a href="https://buy.stripe.com/14A14n0vPaAY4Ync8M8EM03" class="cta-btn secondary" target="_blank">Get Starter Pass</a>
             </div>
             
-            <!-- Lifetime Eternal Vault (Featured) -->
             <div class="price-card featured">
                 <div class="badge">Best Value</div>
                 <div class="price-title">The Eternal Vault (Lifetime Access)</div>
@@ -235,7 +229,6 @@
                 <a href="https://buy.stripe.com/4gM4gz3I18sQ1Mba0E8EM05" class="cta-btn" target="_blank">Get Lifetime Access</a>
             </div>
 
-            <!-- Annual Plan -->
             <div class="price-card">
                 <div class="price-title">Annual Family Circle</div>
                 <div class="price-amount">£39.99 <span style="font-size:1rem; color:#aaa">/ year</span></div>
@@ -245,7 +238,6 @@
 
         </div>
 
-        <!-- Vault Access Gate -->
         <div class="login-box">
             <h3>Already Have a Vault Passcode?</h3>
             <p>Enter your family access key to unlock the recording studio on this device.</p>
@@ -261,13 +253,17 @@
 
     <script>
         window.onload = function() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('unlocked') === 'true') {
+                localStorage.setItem('heirloom_unlocked', 'true');
+            }
             if (localStorage.getItem('heirloom_unlocked') === 'true') {
                 document.querySelector('.login-box h3').innerText = "Vault Unlocked on this Device ✓";
             }
         }
 
         function unlockVault() {
-            const inputCode = document.getElementById('passcodeInput').value.trim();
+            const inputCode = document.getElementById('passcodeInput').value.trim().toUpperCase();
             const errorMsg = document.getElementById('errorMsg');
 
             if (inputCode === "HEIRLOOM2026" || inputCode === "ADMIN") {

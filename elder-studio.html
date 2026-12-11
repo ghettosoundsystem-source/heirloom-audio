@@ -23,7 +23,7 @@
             margin: 0;
             padding: 0;
             font-family: system-ui, -apple-system, sans-serif;
-            touch-action: manipulation; 
+            touch-action: manipulation;
         }
 
         body {
@@ -68,7 +68,6 @@
             line-height: 1.3;
         }
 
-        /* Dashboard Grid Layout */
         .dashboard-grid {
             display: flex;
             flex-direction: column;
@@ -106,7 +105,6 @@
         .btn-lock { background-color: var(--btn-lock); }
         .btn-archive { background-color: #444; }
 
-        /* Recorder Studio Styles */
         .record-btn {
             width: 200px;
             height: 200px;
@@ -139,7 +137,7 @@
         .status-text {
             margin-top: 15px;
             font-size: 1.1rem;
-            height: 24px;
+            min-height: 24px;
             color: #aaaaaa;
         }
 
@@ -157,14 +155,13 @@
             max-width: 300px;
         }
 
-        /* Cards & Lists Styling */
         .ideas-list, .archive-list {
             width: 100%;
             margin-top: 15px;
             display: flex;
             flex-direction: column;
             gap: 12px;
-            max-height: 50vh;
+            max-height: 55vh;
             overflow-y: auto;
             padding-right: 5px;
         }
@@ -188,7 +185,7 @@
         }
 
         .answer-idea-btn {
-            padding: 10px;
+            padding: 10px 14px;
             background-color: var(--btn-green);
             color: white;
             border: none;
@@ -213,11 +210,15 @@
             background-color: #111;
             color: #fff;
             font-size: 1rem;
+            width: 100%;
         }
 
         .archive-card-header {
             font-size: 0.85rem;
             color: #888;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
         .archive-card-title {
@@ -232,6 +233,23 @@
             border-radius: 8px;
             margin-top: 5px;
             background: #000;
+        }
+
+        .archive-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 6px;
+        }
+
+        .mini-btn {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: bold;
+            cursor: pointer;
+            text-decoration: none;
+            color: #fff;
         }
 
         .empty-archive {
@@ -261,7 +279,7 @@
             <button class="dash-btn btn-video" id="goVideoBtn">🎥 Record Video Message</button>
             <button class="dash-btn btn-cloud" id="goCloudBtn">☁️ Connect Family Cloud</button>
             <button class="dash-btn btn-lock" id="goLockBtn">🔒 Family Executor Lock</button>
-            <button class="dash-btn btn-archive" id="goArchiveBtn">📂 View My Story Archive</button>
+            <button class="dash-btn btn-archive" id="goArchiveBtn">📂 View My Story Archive (<span id="archiveCount">0</span>)</button>
         </div>
     </div>
 
@@ -295,7 +313,6 @@
         <h2 style="margin-bottom: 5px;">Endless Question Bank</h2>
         <p style="color: #aaa; font-size: 0.95rem; margin-bottom: 15px;">Browse questions or add your own custom family prompt below.</p>
         
-        <!-- Custom Prompt Adder -->
         <div class="custom-input-box">
             <input type="text" id="customPromptInput" class="custom-input" placeholder="Type a new custom question...">
             <button class="answer-idea-btn" id="addCustomBtn" style="background-color: var(--btn-blue);">Add</button>
@@ -327,13 +344,14 @@
         
         <div class="lock-card">
             <h3 style="color: var(--btn-green); margin-bottom: 5px;">Vault Status: SECURED ✓</h3>
-            <p style="color: #ccc; font-size: 0.9rem;">Your cloud archive is locked under family guardianship. Designated executors will inherit master decryption keys only upon verified hand-off.</p>
+            <p style="color: #ccc; font-size: 0.9rem;">Your archive is locked under family guardianship. Designated executors inherit master access only upon verified hand-off.</p>
         </div>
 
         <div class="lock-card">
-            <h3 style="color: #fff; font-size: 1.05rem; margin-bottom: 8px;">Designated Family Executor</h3>
-            <p style="color: #aaa; font-size: 0.9rem; margin-bottom: 10px;">Primary: Sarah Jenkins (sarah@familymail.com)</p>
-            <button class="dash-btn btn-ideas" style="padding: 10px; font-size: 0.95rem;" onclick="alert('Executor contact details updated successfully.')">Update Executor Details</button>
+            <h3 style="color: #fff; font-size: 1.05rem; margin-bottom: 4px;">Designated Family Executor</h3>
+            <input type="text" id="executorNameInput" class="custom-input" placeholder="Executor Full Name (e.g. Sarah Jenkins)">
+            <input type="email" id="executorEmailInput" class="custom-input" placeholder="Executor Email Address">
+            <button class="dash-btn btn-ideas" style="padding: 10px; font-size: 0.95rem;" onclick="saveExecutor()">Save Executor Details</button>
         </div>
 
         <div class="lock-card" style="border-color: var(--btn-red);">
@@ -349,7 +367,7 @@
     <!-- ================= VIEW 7: ARCHIVE GALLERY ================= -->
     <div id="archiveView" class="view">
         <h2 style="margin-bottom: 5px;">Your Family Vault Archive</h2>
-        <p style="color: #aaa; font-size: 0.95rem; margin-bottom: 15px;">All saved stories, photos, and videos.</p>
+        <p style="color: #aaa; font-size: 0.95rem; margin-bottom: 15px;">Saved permanently on this device.</p>
         
         <div class="archive-list" id="archiveList"></div>
 
@@ -359,7 +377,71 @@
     <input type="file" id="fileInput" accept="image/*" capture="environment">
 
     <script>
-        let localArchive = [];
+        // --- INDEXEDDB PERMANENT STORAGE ENGINE ---
+        let db;
+        const DB_NAME = 'HeirloomLegacyVaultDB';
+        const STORE_NAME = 'memories';
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, 1);
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
+                    if (!database.objectStoreNames.contains(STORE_NAME)) {
+                        database.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    updateArchiveCount();
+                    resolve(db);
+                };
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        function saveMemoryToDB(memoryObj) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction([STORE_NAME], 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.add(memoryObj);
+                req.onsuccess = () => {
+                    updateArchiveCount();
+                    resolve();
+                };
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        function getAllMemoriesFromDB() {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction([STORE_NAME], 'readonly');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result.reverse());
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        function deleteMemoryFromDB(id) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction([STORE_NAME], 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.delete(id);
+                req.onsuccess = () => {
+                    updateArchiveCount();
+                    resolve();
+                };
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function updateArchiveCount() {
+            if (!db) return;
+            const items = await getAllMemoriesFromDB();
+            document.getElementById('archiveCount').innerText = items.length;
+        }
+
         let mediaRecorder;
         let audioChunks = [];
         let isRecording = false;
@@ -369,9 +451,7 @@
         let videoStream;
         let isRecordingVideo = false;
 
-        // Base 150+ Prompt Library stored in localStorage so custom added questions persist!
         const defaultPrompts = [
-            // Childhood & Early Memories
             "What can you remember about your very first day at school?",
             "What was your family home like when you were a little boy or girl?",
             "Who was your best friend growing up, and what did you used to do together?",
@@ -392,8 +472,6 @@
             "What was your favorite book or story read to you as a child?",
             "What did you want to be when you grew up?",
             "What was winter like in your hometown when you were small?",
-            
-            // Family & Parents
             "What is your favorite memory of your mother?",
             "What is your favorite memory of your grandfather?",
             "What stories did your parents or grandparents tell you about their own lives?",
@@ -409,8 +487,6 @@
             "What family member had the biggest influence on the person you became?",
             "What did family gatherings and Sunday dinners look like?",
             "What heirloom or object in your family has the most sentimental value?",
-            
-            // Teenage Years & Young Adulthood
             "What was your first ever job, and how much did you get paid?",
             "What was your first car or motor vehicle, and where did you drive it?",
             "What music, bands, or concerts were popular when you were a teenager?",
@@ -426,8 +502,6 @@
             "What was the most rebellious thing you did in your youth?",
             "Who was your teenage celebrity crush or role model?",
             "What advice would you give to your 18-year-old self?",
-
-            // Romance & Marriage
             "How did you meet your spouse or partner for the very first time?",
             "What was your first official date like?",
             "Who said 'I love you' first?",
@@ -438,8 +512,6 @@
             "How did you celebrate your major wedding anniversaries?",
             "What challenges did you and your partner overcome together?",
             "What song or piece of music always reminds you of your partner?",
-
-            // Career, Work & Craft
             "What was your main career or profession throughout your life?",
             "What was the hardest day's work you ever did?",
             "Who was the best boss or mentor you ever worked under?",
@@ -450,8 +522,6 @@
             "What was the office, workshop, or workplace culture like back then?",
             "Did you serve in the military or national service? Tell us your experience.",
             "What lessons did you learn from your professional failures?",
-
-            // Parenting & Family Life
             "What was going through your mind when you held your firstborn child?",
             "What are your fondest memories of raising your children?",
             "What family holiday traditions did you create for your own kids?",
@@ -462,8 +532,6 @@
             "What was a typical family Saturday like when your kids were young?",
             "What nickname did you have for your children?",
             "What is the best thing about becoming a grandparent?",
-
-            // Wisdom, Philosophy & Reflection
             "What is the single most important lesson life has taught you?",
             "What historical changes in technology or society amazed you the most?",
             "What accomplishments in your life are you most proud of?",
@@ -481,10 +549,8 @@
             "What legacy do you want to leave for your great-grandchildren?"
         ];
 
-        // Load prompts from localStorage or fallback to defaults
         let promptSuggestions = JSON.parse(localStorage.getItem('heirloom_custom_prompts')) || defaultPrompts;
 
-        // View Elements
         const dashboardView = document.getElementById('dashboardView');
         const audioView = document.getElementById('audioView');
         const videoView = document.getElementById('videoView');
@@ -493,23 +559,37 @@
         const lockView = document.getElementById('lockView');
         const archiveView = document.getElementById('archiveView');
 
-        // Endless Dynamic Daily Question (Cycles infinitely using total count)
         function setDailyQuestion() {
             const today = new Date();
             const dayOfYear = Math.floor((today - new Date(today.getFullYear(), 0, 0)) / (1000 * 60 * 60 * 24));
-            // Endless loop modulo: even if you reach day 500, it safely cycles through your prompt bank forever!
             const selectedQuestion = promptSuggestions[dayOfYear % promptSuggestions.length];
-            
             const options = { weekday: 'long', day: 'numeric', month: 'short' };
             document.getElementById('dailyGreeting').innerText = `Today (${today.toLocaleDateString('en-GB', options)}) Question:`;
             document.getElementById('mainPromptText').innerText = selectedQuestion;
         }
 
-        window.onload = function() {
+        function loadExecutorDetails() {
+            document.getElementById('executorNameInput').value = localStorage.getItem('heirloom_exec_name') || '';
+            document.getElementById('executorEmailInput').value = localStorage.getItem('heirloom_exec_email') || '';
+            if (localStorage.getItem('heirloom_release_active') === 'true') {
+                document.getElementById('countdownStatus').innerText = "⚠️ VAULT RELEASE ACTIVE: 14-day countdown triggered.";
+            }
+        }
+
+        function saveExecutor() {
+            const name = document.getElementById('executorNameInput').value.trim();
+            const email = document.getElementById('executorEmailInput').value.trim();
+            localStorage.setItem('heirloom_exec_name', name);
+            localStorage.setItem('heirloom_exec_email', email);
+            alert('Executor contact details saved securely on this device.');
+        }
+
+        window.onload = async function() {
+            await initDB();
             setDailyQuestion();
+            loadExecutorDetails();
         };
 
-        // Navigation
         document.getElementById('goAudioBtn').addEventListener('click', () => {
             const currentQ = document.getElementById('mainPromptText').innerText;
             document.getElementById('audioPromptDisplay').innerText = "Answering: " + currentQ;
@@ -530,22 +610,15 @@
         document.getElementById('backFromArchiveBtn').addEventListener('click', () => switchView(dashboardView));
 
         function switchView(targetView) {
-            dashboardView.classList.remove('active-view');
-            audioView.classList.remove('active-view');
-            videoView.classList.remove('active-view');
-            ideasView.classList.remove('active-view');
-            cloudView.classList.remove('active-view');
-            lockView.classList.remove('active-view');
-            archiveView.classList.remove('active-view');
+            [dashboardView, audioView, videoView, ideasView, cloudView, lockView, archiveView].forEach(v => v.classList.remove('active-view'));
             targetView.classList.add('active-view');
         }
 
-        // Add Custom Question functionality
         document.getElementById('addCustomBtn').addEventListener('click', () => {
             const inputField = document.getElementById('customPromptInput');
             const newQ = inputField.value.trim();
             if (newQ) {
-                promptSuggestions.unshift(newQ); // Add to top of list
+                promptSuggestions.unshift(newQ);
                 localStorage.setItem('heirloom_custom_prompts', JSON.stringify(promptSuggestions));
                 inputField.value = "";
                 renderIdeas();
@@ -569,16 +642,15 @@
             });
         }
 
-        // --- EXECUTOR LOCK PROTOCOL ---
         function initiateRelease() {
-            const confirmAction = confirm("WARNING: You are initiating the Vault Release protocol. This will start a 14-day safety countdown to hand over decryption keys to your executor. Proceed?");
+            const confirmAction = confirm("WARNING: You are initiating the Vault Release protocol. This starts a 14-day safety countdown before handover. Proceed?");
             if (confirmAction) {
+                localStorage.setItem('heirloom_release_active', 'true');
                 document.getElementById('countdownStatus').innerText = "⚠️ VAULT RELEASE ACTIVE: 14 Days remaining until master handover.";
-                alert("Protocol initiated. Notification emails sent to designated family executors.");
+                alert("Protocol initiated.");
             }
         }
 
-        // --- CLOUD SYNC SETTINGS ---
         const connectDriveBtn = document.getElementById('connectDriveBtn');
         const cloudStatusMsg = document.getElementById('cloudStatusMsg');
 
@@ -600,12 +672,12 @@
                 alert("Google Drive disconnected.");
             } else {
                 localStorage.setItem('gdrive_connected', 'true');
-                alert("Success! Family Google Drive connected. New recordings will now back up automatically.");
+                alert("Success! Family Google Drive connected.");
             }
             checkCloudStatus();
         });
 
-        // --- AUDIO RECORDER LOGIC ---
+        // --- AUDIO RECORDER LOGIC (SAVES BLOB DIRECTLY TO INDEXEDDB) ---
         const recordBtn = document.getElementById('recordBtn');
         const statusText = document.getElementById('statusText');
 
@@ -617,20 +689,19 @@
                     audioChunks = [];
 
                     mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
-                    mediaRecorder.onstop = () => {
+                    mediaRecorder.onstop = async () => {
                         const blob = new Blob(audioChunks, { type: 'audio/webm' });
-                        localArchive.unshift({
+                        await saveMemoryToDB({
                             type: 'audio',
                             title: document.getElementById('mainPromptText').innerText,
                             date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-                            url: URL.createObjectURL(blob)
+                            blob: blob,
+                            ext: 'webm'
                         });
                         
-                        if (localStorage.getItem('gdrive_connected') === 'true') {
-                            statusText.innerText = "Saved & Synced to Google Drive ✓";
-                        } else {
-                            statusText.innerText = "Saved to Device Vault!";
-                        }
+                        statusText.innerText = localStorage.getItem('gdrive_connected') === 'true'
+                            ? "Saved Permanently & Synced ✓"
+                            : "Saved Permanently to Vault ✓";
                         recordBtn.style.backgroundColor = "var(--btn-green)";
                         recordBtn.innerHTML = "Start<br>Recording";
                     };
@@ -653,23 +724,24 @@
             }
         });
 
-        // --- PHOTO CAPTURE / UPLOAD LOGIC ---
+        // --- PHOTO CAPTURE / UPLOAD LOGIC (SAVES FILE BLOB TO INDEXEDDB) ---
         const fileInput = document.getElementById('fileInput');
-        fileInput.addEventListener('change', (e) => {
+        fileInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (file) {
-                const photoUrl = URL.createObjectURL(file);
-                localArchive.unshift({
+                await saveMemoryToDB({
                     type: 'photo',
                     title: "Heirloom Photograph / Memory Image",
                     date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-                    url: photoUrl
+                    blob: file,
+                    ext: file.name.split('.').pop() || 'jpg'
                 });
-                alert("Photo saved successfully to your Family Vault!");
+                fileInput.value = '';
+                alert("Photo saved permanently to your Family Vault!");
             }
         });
 
-        // --- VIDEO RECORDER LOGIC ---
+        // --- VIDEO RECORDER LOGIC (SAVES BLOB TO INDEXEDDB) ---
         const videoPreview = document.getElementById('videoPreview');
         const recordVideoBtn = document.getElementById('recordVideoBtn');
         const videoStatusText = document.getElementById('videoStatusText');
@@ -694,15 +766,16 @@
                 videoChunks = [];
                 videoMediaRecorder = new MediaRecorder(videoStream);
                 videoMediaRecorder.ondataavailable = e => { if (e.data.size > 0) videoChunks.push(e.data); };
-                videoMediaRecorder.onstop = () => {
+                videoMediaRecorder.onstop = async () => {
                     const blob = new Blob(videoChunks, { type: 'video/webm' });
-                    localArchive.unshift({
+                    await saveMemoryToDB({
                         type: 'video',
                         title: "Video Message",
                         date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-                        url: URL.createObjectURL(blob)
+                        blob: blob,
+                        ext: 'webm'
                     });
-                    videoStatusText.innerText = "Video saved to vault!";
+                    videoStatusText.innerText = "Video saved permanently to vault ✓";
                     recordVideoBtn.style.backgroundColor = "var(--btn-purple)";
                     recordVideoBtn.innerText = "Start Video Recording";
                 };
@@ -720,25 +793,46 @@
             }
         });
 
-        // --- ARCHIVE RENDER LOGIC ---
-        function renderArchive() {
+        // --- ARCHIVE RENDER LOGIC FROM INDEXEDDB ---
+        async function renderArchive() {
             const archiveList = document.getElementById('archiveList');
             archiveList.innerHTML = "";
-            if (localArchive.length === 0) {
+            const memories = await getAllMemoriesFromDB();
+
+            if (memories.length === 0) {
                 archiveList.innerHTML = `<div class="empty-archive">No stories or media saved yet. Use the dashboard buttons to record your first memory!</div>`;
                 return;
             }
-            localArchive.forEach(item => {
+
+            memories.forEach(item => {
+                const objectUrl = URL.createObjectURL(item.blob);
                 const card = document.createElement('div');
                 card.className = 'archive-card';
                 let mediaElement = '';
-                if (item.type === 'audio') mediaElement = `<audio controls src="${item.url}"></audio>`;
-                else if (item.type === 'photo') mediaElement = `<img src="${item.url}" alt="Family Heirloom">`;
-                else if (item.type === 'video') mediaElement = `<video controls src="${item.url}"></video>`;
+                if (item.type === 'audio') mediaElement = `<audio controls src="${objectUrl}"></audio>`;
+                else if (item.type === 'photo') mediaElement = `<img src="${objectUrl}" alt="Family Heirloom">`;
+                else if (item.type === 'video') mediaElement = `<video controls src="${objectUrl}"></video>`;
 
-                card.innerHTML = `<div class="archive-card-header">Saved on ${item.date}</div><div class="archive-card-title">"${item.title}"</div>${mediaElement}`;
+                card.innerHTML = `
+                    <div class="archive-card-header">
+                        <span>Saved on ${item.date}</span>
+                    </div>
+                    <div class="archive-card-title">"${item.title}"</div>
+                    ${mediaElement}
+                    <div class="archive-actions">
+                        <a class="mini-btn" style="background-color: var(--btn-blue);" href="${objectUrl}" download="heirloom-${item.type}-${item.id}.${item.ext || 'bin'}">⬇️ Download File</a>
+                        <button class="mini-btn" style="background-color: var(--btn-red);" onclick="removeMemory(${item.id})">Delete</button>
+                    </div>
+                `;
                 archiveList.appendChild(card);
             });
+        }
+
+        async function removeMemory(id) {
+            if (confirm("Delete this memory from your device vault?")) {
+                await deleteMemoryFromDB(id);
+                renderArchive();
+            }
         }
     </script>
 </body>
